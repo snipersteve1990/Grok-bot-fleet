@@ -1,0 +1,160 @@
+id: gate_2_mower_transit
+alias: Gate 2 - Mower Transit
+description: Only operates while the zone B mow helper is on. Opens only on a strong
+  signal (Scanner A above -83, Scanner B above -78, Scanner C above -90 dBm); presence and helper
+  triggers re-check those thresholds so a mower already close is caught. Holds open
+  at least one minute, then closes when no scanner sees the mower or the opposite
+  side confirms; 40 s safety fallback. 10-minute cooldown only after a confirmed C/B
+  transit, not after a timeout. A manual gate open is never closed by this automation.
+triggers:
+- trigger: numeric_state
+  entity_id: sensor.gate_2_scanner_a_mower_rssi
+  above: -83
+  id: a
+- trigger: numeric_state
+  entity_id: sensor.gate_2_scanner_c_mower_rssi
+  above: -90
+  id: c
+- trigger: numeric_state
+  entity_id: sensor.gate_2_scanner_b_mower_rssi
+  above: -78
+  id: b
+- trigger: state
+  entity_id: input_boolean.mower_in_zone_b
+  to: 'on'
+  id: helper_on
+- trigger: state
+  entity_id: binary_sensor.gate_2_scanner_a_mower_present
+  to: 'on'
+  id: a
+- trigger: state
+  entity_id: binary_sensor.gate_2_scanner_b_mower_present
+  to: 'on'
+  id: b
+- trigger: state
+  entity_id: binary_sensor.gate_2_scanner_c_mower_present
+  to: 'on'
+  id: c
+conditions:
+- condition: state
+  entity_id: input_boolean.mower_in_zone_b
+  state: 'on'
+- condition: or
+  conditions:
+  - condition: and
+    conditions:
+    - condition: trigger
+      id: helper_on
+    - condition: or
+      conditions:
+      - condition: numeric_state
+        entity_id: sensor.gate_2_scanner_a_mower_rssi
+        above: -83
+      - condition: numeric_state
+        entity_id: sensor.gate_2_scanner_b_mower_rssi
+        above: -78
+      - condition: numeric_state
+        entity_id: sensor.gate_2_scanner_c_mower_rssi
+        above: -90
+  - condition: and
+    conditions:
+    - condition: trigger
+      id: a
+    - condition: numeric_state
+      entity_id: sensor.gate_2_scanner_a_mower_rssi
+      above: -83
+  - condition: and
+    conditions:
+    - condition: trigger
+      id: b
+    - condition: numeric_state
+      entity_id: sensor.gate_2_scanner_b_mower_rssi
+      above: -78
+  - condition: and
+    conditions:
+    - condition: trigger
+      id: c
+    - condition: numeric_state
+      entity_id: sensor.gate_2_scanner_c_mower_rssi
+      above: -90
+actions:
+- variables:
+    entry_side: '{% if trigger.id != ''helper_on'' %}{{ trigger.id }}{% else %}{%
+      set fr = states(''sensor.gate_2_scanner_a_mower_rssi'')|float(-999) %}{%
+      set mr = states(''sensor.gate_2_scanner_b_mower_rssi'')|float(-999) %}{%
+      set br = states(''sensor.gate_2_scanner_c_mower_rssi'')|float(-999) %}{%
+      set fp = is_state(''binary_sensor.gate_2_scanner_a_mower_present'',''on'')
+      %}{% set mp = is_state(''binary_sensor.gate_2_scanner_b_mower_present'',''on'')
+      %}{% set bp = is_state(''binary_sensor.gate_2_scanner_c_mower_present'',''on'')
+      %}{% if mp or fp or bp %}{% if mp and (not fp or mr >= fr) and (not bp or mr
+      >= br) %}b{% elif fp and (not bp or fr >= br) %}a{% else %}c{% endif
+      %}{% else %}{% if mr >= fr and mr >= br %}b{% elif fr >= br %}a{% else
+      %}c{% endif %}{% endif %}{% endif %}'
+    gate_was_open: '{{ is_state(''input_boolean.gate_2_open'', ''on'') }}'
+- variables:
+    entry_name: '{{ ''Scanner A'' if entry_side == ''a'' else ''Scanner B'' if entry_side
+      == ''b'' else ''Scanner C'' }}'
+    exit_name: '{{ ''Scanner C'' if entry_side == ''a'' else ''Scanner A'' }}'
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ not gate_was_open }}'
+    sequence:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.gate_2_open
+- action: logbook.log
+  data:
+    name: Gate 2 transit
+    message: '{{ entry_name }} approach detected; gate {{ ''was already open'' if
+      gate_was_open else ''opened'' }}. Holding open for at least one minute.'
+- delay: 00:01:00
+- wait_template: "{{\n  (\n    not is_state('binary_sensor.gate_2_scanner_a_mower_present',\
+    \ 'on')\n    and not is_state('binary_sensor.gate_2_scanner_b_mower_present',\
+    \ 'on')\n    and not is_state('binary_sensor.gate_2_scanner_c_mower_present',\
+    \ 'on')\n  )\n  or\n  (\n    (is_state('binary_sensor.gate_2_scanner_c_mower_present',\
+    \ 'on') and states('sensor.gate_2_scanner_c_mower_rssi') | float(-999) >\
+    \ -74)\n    if entry_side == 'a'\n    else\n    (is_state('binary_sensor.gate_2_scanner_a_mower_present',\
+    \ 'on') and states('sensor.gate_2_scanner_a_mower_rssi') | float(-999) >\
+    \ -78)\n  )\n}}"
+  timeout: 00:00:40
+  continue_on_timeout: true
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ not gate_was_open }}'
+    sequence:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.gate_2_open
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ wait.completed }}'
+    sequence:
+    - action: logbook.log
+      data:
+        name: Gate 2 transit
+        message: '{{ exit_name }} arrival confirmed after the minimum open hold. Gate
+          {{ ''left open because it was manual'' if gate_was_open else ''closed''
+          }}.'
+  default:
+  - action: logbook.log
+    data:
+      name: Gate 2 transit
+      message: '{{ exit_name }} confirmation timed out. Gate {{ ''left open because
+        it was manual'' if gate_was_open else ''closed by safety timeout'' }}.'
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ entry_side in [''c'', ''b''] and wait.completed
+        }}'
+    sequence:
+    - action: logbook.log
+      data:
+        name: Gate 2 transit
+        message: C/B-triggered transit complete; mower gate automation cooling
+          down for 10 minutes.
+    - delay: 00:10:00
+mode: single
+max_exceeded: silent

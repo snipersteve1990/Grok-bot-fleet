@@ -1,0 +1,41 @@
+alias: Area 1 light on
+description: When Door 1 reports open, turn the Area 1 light on and announce it.
+triggers:
+- trigger: state
+  entity_id:
+  - binary_sensor.door_1
+  to:
+  - 'on'
+conditions: []
+actions:
+- action: light.turn_on
+  target:
+    entity_id: light.area_1
+  data:
+    brightness_pct: 100
+- alias: TTS (skipped while Silence all TTS is on)
+  if:
+  - condition: state
+    entity_id: input_boolean.silence_tts_notifications
+    state: 'off'
+  then:
+  - action: notify.mobile_app_<PHONE>
+    data:
+      message: TTS
+      data:
+        ttl: 0
+        priority: high
+        media_stream: alarm_stream_max
+        tts_text: Door 1 open
+- alias: TTS (skipped while Silence all TTS is on)
+  if:
+  - condition: state
+    entity_id: input_boolean.silence_tts_notifications
+    state: 'off'
+  then:
+  - action: notify.alexa_media_<SPEAKER>
+    data:
+      message: Door 1 open
+      data:
+        type: tts
+mode: single

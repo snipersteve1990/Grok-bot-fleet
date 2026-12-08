@@ -1,0 +1,343 @@
+id: grow_tent_extract_fan_humidity_controller
+alias: Grow Tent - Extract fan humidity controller
+description: 'Controls switch.extract_fan_1 (extract fan) 24h on humidity. RH demand latches ON after RH>=70% continuously 2 min, OFF
+  after RH<=65% continuously 3 min. Cold pause latches after temp<16C 2 min, releases
+  after temp>17C 5 min (16-17C holds). Normal switching needs fan unchanged >=3 min.
+  Sensor offline = humidity or temp non-numeric (onset = last_changed) or no report
+  for >3 min (onset = last_reported). Fault after 3 min offline: fan forced ON (skips
+  dwell, overrides cold pause) and HA persistent notification. Spoken warning to the
+  phone after 10 min continuous offline, then hourly until recovery. MANUAL PAUSE (input_boolean.grow_tent_extract_manual_pause)
+  stops ALL fan switching by this automation including fault run and cold pause; alerts
+  still fire. Timers persist in input_datetime helpers (0 = cleared); RH/temp qualification
+  restarts on HA start or any gap >150 s between runs (downtime/disabled). After install,
+  restart, gap or sensor fault recovery the fan is HELD in its current state until
+  fresh continuous readings qualify: temperature (cold <16C 2 min or warm >17C 5 min)
+  and humidity (>=70% 2 min or <=65% 3 min); 65-70% and 16-17C keep the current state.
+  Evaluated every minute (up to ~1 min latency). Min-run 10 Nov 2026: after humidity
+  demand ON, fan stays ON at least 60 min (input_datetime.grow_tent_extract_run_started);
+  humidity OFF latch cannot cut that short. After 60 min, existing OFF latch applies;
+  if still high, stays ON. Cold pause / manual pause / fault fail-ON keep existing
+  precedence. Run start set when fan is ON and demand is ON with no valid start; cleared
+  when fan is OFF; not reset while running.'
+triggers:
+- trigger: time_pattern
+  minutes: /1
+  id: tick
+- trigger: homeassistant
+  event: start
+  id: start
+- trigger: state
+  entity_id: input_boolean.grow_tent_extract_manual_pause
+  id: pause
+conditions: []
+actions:
+- alias: Persist timers
+  sequence:
+  - action: input_datetime.set_datetime
+    target:
+      entity_id: input_datetime.grow_tent_extract_controller_last_tick
+    data:
+      timestamp: '{{ now_ts }}'
+  - if:
+    - condition: template
+      value_template: '{{ (hi_new | float(0) - hi_prev | float(0)) | abs > 0.5 }}'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.grow_tent_rh_high_since
+      data:
+        timestamp: '{{ hi_new | float(0) }}'
+  - if:
+    - condition: template
+      value_template: '{{ (lo_new | float(0) - lo_prev | float(0)) | abs > 0.5 }}'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.grow_tent_rh_low_since
+      data:
+        timestamp: '{{ lo_new | float(0) }}'
+  - if:
+    - condition: template
+      value_template: '{{ (cold_new | float(0) - cold_prev | float(0)) | abs > 0.5
+        }}'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.grow_tent_cold_since
+      data:
+        timestamp: '{{ cold_new | float(0) }}'
+  - if:
+    - condition: template
+      value_template: '{{ (warm_new | float(0) - warm_prev | float(0)) | abs > 0.5
+        }}'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.grow_tent_warm_since
+      data:
+        timestamp: '{{ warm_new | float(0) }}'
+  - if:
+    - condition: template
+      value_template: '{{ (off_since | float(0) - prev_off | float(0)) | abs > 0.5
+        }}'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.grow_tent_sensor_offline_since
+      data:
+        timestamp: '{{ off_since | float(0) }}'
+  - if:
+    - condition: template
+      value_template: '{{ (tts_new | float(0) - prev_tts | float(0)) | abs > 0.5 }}'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.grow_tent_sensor_last_tts
+      data:
+        timestamp: '{{ tts_new | float(0) }}'
+  - if:
+    - condition: template
+      value_template: '{{ (run_new | float(0) - run_prev | float(0)) | abs > 0.5 }}'
+    then:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.grow_tent_extract_run_started
+      data:
+        timestamp: '{{ run_new | float(0) }}'
+- alias: Humidity demand latch
+  if:
+  - condition: template
+    value_template: '{{ rh_demand != rh_prev }}'
+  then:
+  - if:
+    - condition: template
+      value_template: '{{ rh_demand }}'
+    then:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.grow_tent_extract_humidity_demand
+    else:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.grow_tent_extract_humidity_demand
+- alias: Cold pause latch
+  if:
+  - condition: template
+    value_template: '{{ cold_pause != cp_prev }}'
+  then:
+  - if:
+    - condition: template
+      value_template: '{{ cold_pause }}'
+    then:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.grow_tent_extract_cold_pause
+    else:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.grow_tent_extract_cold_pause
+- alias: Sensor fault latch
+  if:
+  - condition: template
+    value_template: '{{ fault != fault_prev }}'
+  then:
+  - if:
+    - condition: template
+      value_template: '{{ fault }}'
+    then:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.grow_tent_climate_sensor_fault
+    else:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.grow_tent_climate_sensor_fault
+- alias: Humidity qualified flag
+  if:
+  - condition: template
+    value_template: '{{ hq != hq_prev }}'
+  then:
+  - if:
+    - condition: template
+      value_template: '{{ hq }}'
+    then:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.grow_tent_extract_humidity_qualified
+    else:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.grow_tent_extract_humidity_qualified
+- alias: Temperature qualified flag
+  if:
+  - condition: template
+    value_template: '{{ tq != tq_prev }}'
+  then:
+  - if:
+    - condition: template
+      value_template: '{{ tq }}'
+    then:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.grow_tent_extract_temperature_qualified
+    else:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.grow_tent_extract_temperature_qualified
+- alias: Fault dashboard notice
+  if:
+  - condition: template
+    value_template: '{{ fault and not fault_prev }}'
+  then:
+  - action: persistent_notification.create
+    data:
+      notification_id: grow_tent_sensor_fault
+      title: Grow tent sensor fault
+      message: Grow tent humidity/temperature sensor offline or stale since {{ off_since
+        | timestamp_custom('%H:%M %d %b') }}. Extract fan is being run (unless manual
+        pause is on). Chilling risk.
+  else:
+  - if:
+    - condition: template
+      value_template: '{{ fault_prev and not fault }}'
+    then:
+    - action: persistent_notification.dismiss
+      data:
+        notification_id: grow_tent_sensor_fault
+- alias: Cold pause dashboard notice
+  if:
+  - condition: template
+    value_template: '{{ cold_pause and not cp_prev }}'
+  then:
+  - action: persistent_notification.create
+    data:
+      notification_id: grow_tent_cold_pause
+      title: Grow tent cold - extraction paused
+      message: Grow tent below 16°C ({{ temp }}°C, RH {{ rh }}%). Extract fan paused
+        until above 17°C for 5 min.
+  else:
+  - if:
+    - condition: template
+      value_template: '{{ cp_prev and not cold_pause }}'
+    then:
+    - action: persistent_notification.dismiss
+      data:
+        notification_id: grow_tent_cold_pause
+- alias: Spoken offline warning
+  if:
+  - condition: template
+    value_template: '{{ tts_due }}'
+  then:
+  - alias: TTS (skipped while Silence all TTS is on)
+    if:
+    - condition: state
+      entity_id: input_boolean.silence_tts_notifications
+      state: 'off'
+    then:
+    - action: notify.mobile_app_<PHONE>
+      continue_on_error: true
+      data:
+        message: TTS
+        data:
+          tts_text: Warning. The grow tent humidity and temperature sensor has been
+            offline for {{ ((now_ts - off_since) / 60) | round(0) | int }} minutes.
+          priority: high
+          ttl: 0
+- alias: Switch extract fan
+  if:
+  - condition: template
+    value_template: '{{ do_switch }}'
+  then:
+  - if:
+    - condition: template
+      value_template: '{{ desired == ''on'' }}'
+    then:
+    - action: switch.turn_on
+      target:
+        entity_id: switch.extract_fan_1
+      continue_on_error: true
+    else:
+    - action: switch.turn_off
+      target:
+        entity_id: switch.extract_fan_1
+      continue_on_error: true
+variables:
+  now_ts: '{{ now().timestamp() }}'
+  is_start: '{{ trigger is defined and trigger.id == ''start'' }}'
+  last_tick: '{{ state_attr(''input_datetime.grow_tent_extract_controller_last_tick'',
+    ''timestamp'') | float(0) }}'
+  gap: '{{ is_start or last_tick < 1000000000 or (now_ts - last_tick) > 150 }}'
+  h_onset: '{% set s = states.sensor.grow_tent_humidity_raw %}{% set n =
+    now().timestamp() %}{% if s is none %}{{ n }}{% elif not is_number(s.state) %}{{
+    as_timestamp(s.last_changed) }}{% elif n - as_timestamp(s.last_reported) > 180
+    %}{{ as_timestamp(s.last_reported) }}{% else %}0{% endif %}'
+  t_onset: '{% set s = states.sensor.grow_tent_temperature_raw %}{% set n
+    = now().timestamp() %}{% if s is none %}{{ n }}{% elif not is_number(s.state)
+    %}{{ as_timestamp(s.last_changed) }}{% elif n - as_timestamp(s.last_reported)
+    > 180 %}{{ as_timestamp(s.last_reported) }}{% else %}0{% endif %}'
+  problem: '{{ h_onset | float(0) > 0 or t_onset | float(0) > 0 }}'
+  onset: '{{ ([h_onset | float(0), t_onset | float(0)] | select(''gt'', 0) | list
+    | min) if problem else 0 }}'
+  prev_off: '{{ state_attr(''input_datetime.grow_tent_sensor_offline_since'', ''timestamp'')
+    | float(0) }}'
+  off_since: '{{ ([prev_off, onset] | min if prev_off > 1000000000 else onset) if
+    problem else 0 }}'
+  fault: '{{ problem and (now_ts - off_since) >= 180 }}'
+  prev_tts: '{{ state_attr(''input_datetime.grow_tent_sensor_last_tts'', ''timestamp'')
+    | float(0) }}'
+  tts_due: '{{ problem and (now_ts - off_since) >= 600 and (prev_tts < 1000000000
+    or (now_ts - prev_tts) >= 3600) }}'
+  tts_new: '{{ now_ts if tts_due else (prev_tts if problem else 0) }}'
+  rh: '{{ states(''sensor.grow_tent_humidity_calibrated'') | float(0) }}'
+  temp: '{{ states(''sensor.grow_tent_temperature_raw'') | float(0) }}'
+  hi_prev: '{{ state_attr(''input_datetime.grow_tent_rh_high_since'', ''timestamp'')
+    | float(0) }}'
+  lo_prev: '{{ state_attr(''input_datetime.grow_tent_rh_low_since'', ''timestamp'')
+    | float(0) }}'
+  cold_prev: '{{ state_attr(''input_datetime.grow_tent_cold_since'', ''timestamp'')
+    | float(0) }}'
+  warm_prev: '{{ state_attr(''input_datetime.grow_tent_warm_since'', ''timestamp'')
+    | float(0) }}'
+  hi_new: '{{ 0 if (problem or not (rh >= 70)) else (now_ts if (gap or hi_prev < 1000000000)
+    else hi_prev) }}'
+  lo_new: '{{ 0 if (problem or not (rh <= 65)) else (now_ts if (gap or lo_prev < 1000000000)
+    else lo_prev) }}'
+  cold_new: '{{ 0 if (problem or not (temp < 16)) else (now_ts if (gap or cold_prev
+    < 1000000000) else cold_prev) }}'
+  warm_new: '{{ 0 if (problem or not (temp > 17)) else (now_ts if (gap or warm_prev
+    < 1000000000) else warm_prev) }}'
+  rh_prev: '{{ is_state(''input_boolean.grow_tent_extract_humidity_demand'', ''on'')
+    }}'
+  cp_prev: '{{ is_state(''input_boolean.grow_tent_extract_cold_pause'', ''on'') }}'
+  fault_prev: '{{ is_state(''input_boolean.grow_tent_climate_sensor_fault'', ''on'')
+    }}'
+  hq_prev: '{{ is_state(''input_boolean.grow_tent_extract_humidity_qualified'', ''on'')
+    }}'
+  tq_prev: '{{ is_state(''input_boolean.grow_tent_extract_temperature_qualified'',
+    ''on'') }}'
+  rh_q: '{{ hi_new > 0 and now_ts - hi_new >= 120 }}'
+  lo_q: '{{ lo_new > 0 and now_ts - lo_new >= 180 }}'
+  cold_q: '{{ cold_new > 0 and now_ts - cold_new >= 120 }}'
+  warm_q: '{{ warm_new > 0 and now_ts - warm_new >= 300 }}'
+  rh_demand: '{{ true if rh_q else (false if lo_q else rh_prev) }}'
+  cold_pause: '{{ true if cold_q else (false if warm_q else cp_prev) }}'
+  hq: '{{ (not problem) and (rh_q or lo_q or (hq_prev and not gap)) }}'
+  tq: '{{ (not problem) and (cold_q or warm_q or (tq_prev and not gap)) }}'
+  paused: '{{ is_state(''input_boolean.grow_tent_extract_manual_pause'', ''on'') }}'
+  fan: '{{ states(''switch.extract_fan_1'') }}'
+  fan_age: '{{ now().timestamp() - (as_timestamp(states.switch.extract_fan_1.last_changed,
+    0) if states.switch.extract_fan_1 is not none else 0) }}'
+  run_prev: '{{ state_attr(''input_datetime.grow_tent_extract_run_started'', ''timestamp'')
+    | float(0) }}'
+  run_min_hold: '{{ (run_prev | float(0) > 1000000000) and ((now_ts | float(0)) -
+    (run_prev | float(0))) < 3600 }}'
+  run_new: '{{ 0 if fan == ''off'' else (now_ts if (rh_demand and not (run_prev |
+    float(0) > 1000000000)) else (run_prev if (run_prev | float(0) > 1000000000) else
+    0)) }}'
+  desired: '{% if paused %}none{% elif fault %}on{% elif problem %}none{% elif not
+    tq %}none{% elif cold_pause %}off{% elif not hq %}none{% elif rh_demand %}on{%
+    elif run_min_hold %}on{% else %}off{% endif %}'
+  do_switch: '{{ desired in [''on'', ''off''] and fan in [''on'', ''off''] and desired
+    != fan and (fan_age >= 180 or (desired == ''on'' and fault)) }}'
+mode: single
+max_exceeded: silent

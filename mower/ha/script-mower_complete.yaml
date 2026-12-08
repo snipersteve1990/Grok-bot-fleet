@@ -1,0 +1,55 @@
+alias: Mower · Record confirmed completion
+mode: single
+sequence:
+- condition: template
+  value_template: '{{ is_state(''input_boolean.mower_job_active'',''on'') and is_state(''input_boolean.mower_job_observed'',''on'')
+    and is_state(''input_boolean.mower_completed_pending_dock'',''on'') and is_state(''lawn_mower.mower_1'',''docked'')
+    and is_state(''binary_sensor.mower_rotation_valid'',''on'') }}'
+- variables:
+    area: '{{ states(''input_select.mower_active_area'') }}'
+    order: '{{ states(''input_text.mower_rotation'').split('','')|map(''trim'')|list
+      }}'
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.mower_last_completed
+  data:
+    datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+- action: input_datetime.set_datetime
+  target:
+    entity_id: '{{ ''input_datetime.mower_last_'' ~ (area|lower|replace('' '',''_''))
+      }}'
+  data:
+    datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_next_area
+  data:
+    option: '{{ order[(order.index(area)+1)%5] }}'
+- action: input_boolean.turn_off
+  target:
+    entity_id:
+    - input_boolean.mower_job_active
+    - input_boolean.mower_job_observed
+    - input_boolean.mower_progress_armed
+    - input_boolean.mower_completed_pending_dock
+    - input_boolean.mower_manual_override
+    - input_boolean.mower_in_zone_b
+- if:
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.mower_zone_a_return_pending'',''off'')
+      }}'
+  then:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.mower_in_zone_a
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_job_state
+  data:
+    option: Idle
+- action: input_text.set_value
+  target:
+    entity_id: input_text.mower_message
+  data:
+    value: 'Completed {{ area }}. Next: {{ states("input_select.mower_next_area")
+      }}. No more mowing today.'

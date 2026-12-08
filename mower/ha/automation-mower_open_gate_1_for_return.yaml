@@ -1,0 +1,28 @@
+id: mower_v2_gate_1_return
+alias: Mower · Open gate 1 for returning mower
+triggers:
+- trigger: state
+  entity_id: lawn_mower.mower_1
+  to: returning
+- trigger: homeassistant
+  event: start
+- trigger: state
+  entity_id: input_boolean.mower_in_zone_a
+  to: 'on'
+conditions:
+- condition: template
+  value_template: '{{ is_state(''input_boolean.mower_in_zone_a'',''on'')
+    and is_state(''input_boolean.mower_zone_a_return_pending'',''off'') and is_state(''lawn_mower.mower_1'',''returning'')
+    }}'
+actions:
+- action: input_boolean.turn_on
+  target:
+    entity_id: input_boolean.mower_zone_a_return_pending
+- action: switch.turn_on
+  target:
+    entity_id: switch.gate_1_open
+- delay: 00:00:20
+- action: switch.turn_off
+  target:
+    entity_id: switch.gate_1_hold
+mode: single

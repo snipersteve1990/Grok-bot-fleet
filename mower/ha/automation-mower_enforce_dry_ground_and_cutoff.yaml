@@ -1,0 +1,19 @@
+id: mower_v2_guard
+alias: Mower · Enforce dry ground and cutoff
+triggers:
+- trigger: time
+  at: input_datetime.mower_stop_time
+- trigger: time_pattern
+  minutes: /1
+- trigger: state
+  entity_id: binary_sensor.mower_ground_estimated_dry
+  to: 'off'
+conditions:
+- condition: template
+  value_template: "{{ is_state('input_boolean.mower_job_active','on')\n   and is_state('input_boolean.mower_manual_override','off')\n\
+    \   and (not is_state('binary_sensor.mower_within_window','on')\n     or not is_state('binary_sensor.mower_ground_estimated_dry','on'))\n\
+    \   and (is_state('lawn_mower.mower_1','mowing')\n     or states('input_select.mower_job_state')\
+    \ in ['Starting','Mowing','Charging','Returning']) }}"
+actions:
+- action: script.mower_dock
+mode: single

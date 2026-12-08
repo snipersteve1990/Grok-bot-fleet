@@ -1,0 +1,121 @@
+alias: Mower · Resume unfinished job
+mode: single
+sequence:
+- condition: state
+  entity_id: input_boolean.mower_job_active
+  state: 'on'
+- condition: state
+  entity_id: input_select.mower_job_state
+  state:
+  - Deferred
+  - Paused
+  - Attention
+  - Charging
+- if:
+  - condition: state
+    entity_id: binary_sensor.mower_start_permitted
+    state: 'off'
+  - condition: not
+    conditions:
+    - condition: and
+      conditions:
+      - condition: state
+        entity_id: input_boolean.mower_manual_override
+        state: 'on'
+      - condition: template
+        value_template: '{{ states(''sensor.mower_1_battery'')|float(0) >=
+          states(''input_number.mower_min_battery'')|float(80) }}'
+      - condition: state
+        entity_id: sensor.mower_1_self_check
+        state: normal
+      - condition: state
+        entity_id: sensor.mower_1_mqtt_status
+        state: reported_online
+      - condition: state
+        entity_id: lawn_mower.mower_1
+        state:
+        - docked
+        - paused
+        - idle
+  then:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: 'Resume blocked: check battery or mower status.'
+  - stop: Resume conditions not satisfied.
+- variables:
+    area: '{{ states(''input_select.mower_active_area'') }}'
+- if:
+  - condition: state
+    entity_id: input_select.mower_active_area
+    state:
+    - Area 4
+    - Area 5
+  then:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.mower_in_zone_b
+  else:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.mower_in_zone_b
+- if:
+  - condition: state
+    entity_id: input_select.mower_active_area
+    state: Area 3
+  then:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.mower_in_zone_a
+  else:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.mower_in_zone_a
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.mower_last_command
+  data:
+    datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_job_state
+  data:
+    option: Attention
+- action: input_text.set_value
+  target:
+    entity_id: input_text.mower_message
+  data:
+    value: Requesting continuation. If no resumable job exists, cancel here to keep
+      this area queued for a fresh mow.
+- if:
+  - condition: state
+    entity_id: lawn_mower.mower_1
+    state:
+    - paused
+    - docked
+  then:
+  - action: lawn_mower.start_mowing
+    target:
+      entity_id: lawn_mower.mower_1
+  else:
+  - action: button.press
+    target:
+      entity_id: button.mower_1_continue_last_job
+- wait_template: '{{ is_state(''lawn_mower.mower_1'',''mowing'') }}'
+  timeout: 00:03:00
+  continue_on_timeout: true
+- if:
+  - condition: template
+    value_template: '{{ wait.completed }}'
+  then:
+  - action: input_select.select_option
+    target:
+      entity_id: input_select.mower_job_state
+    data:
+      option: Mowing
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: Resuming {{ area }}.

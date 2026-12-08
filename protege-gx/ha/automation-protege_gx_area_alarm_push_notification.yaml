@@ -1,0 +1,18 @@
+alias: Protege GX - Area Alarm Push Notification
+description: Push a notification when any monitored GX area goes into alarm.
+triggers:
+- trigger: state
+  entity_id:
+  - alarm_control_panel.zone_a
+  - alarm_control_panel.zone_b
+  - alarm_control_panel.zone_c
+  - alarm_control_panel.zone_d
+  to: triggered
+conditions: []
+actions:
+- action: notify.mobile_app_<PHONE>
+  data:
+    title: Protege GX Alarm Triggered
+    message: '{{ trigger.to_state.name if trigger.to_state is not none else trigger.entity_id
+      }} triggered'
+mode: single

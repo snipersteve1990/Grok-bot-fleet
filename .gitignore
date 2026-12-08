@@ -1,0 +1,21 @@
+# Never commit live secrets or environment files
+.env
+.env.*
+!.env.example
+secrets.yaml
+**/secrets.yaml
+*.pem
+*.key
+*.p12
+*.pfx
+id_ed25519*
+id_rsa*
+*.ovpn
+raw.json
+
+__pycache__/
+*.pyc
+
+# Local-only configs (real hosts and addresses live here, never committed)
+*.local.json
+collector.local.json

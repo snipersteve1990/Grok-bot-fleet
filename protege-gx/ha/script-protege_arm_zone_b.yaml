@@ -1,0 +1,5 @@
+alias: Arm Zone B
+sequence:
+- action: alarm_control_panel.alarm_arm_away
+  target:
+    entity_id: alarm_control_panel.zone_b

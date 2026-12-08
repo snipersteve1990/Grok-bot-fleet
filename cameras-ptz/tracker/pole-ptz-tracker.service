@@ -1,0 +1,15 @@
+[Unit]
+Description=Pole PTZ car tracker (Frigate MQTT -> ONVIF FOV RelativeMove)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/pole-ptz-tracker
+ExecStart=/usr/bin/python3 /opt/pole-ptz-tracker/tracker.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+id: mower_v2_dispatch
+alias: Mower · Check schedule every 30 minutes
+triggers:
+- trigger: time_pattern
+  minutes: /30
+- trigger: time
+  at: input_datetime.mower_start_time
+conditions:
+- condition: template
+  value_template: '{{ is_state(''input_boolean.mower_auto_enabled'',''on'') and is_state(''binary_sensor.mower_start_permitted'',''on'')
+    and as_timestamp(states(''input_datetime.mower_not_before''),0)<=as_timestamp(now())
+    }}'
+actions:
+- choose:
+  - conditions:
+    - condition: template
+      value_template: '{{ is_state(''input_boolean.mower_job_active'',''on'') and
+        is_state(''input_select.mower_job_state'',''Deferred'') }}'
+    sequence:
+    - action: script.mower_resume
+  - conditions:
+    - condition: template
+      value_template: '{{ is_state(''input_boolean.mower_job_active'',''off'') }}'
+    sequence:
+    - action: script.mower_start
+      data:
+        area: '{{ states(''input_select.mower_next_area'') }}'
+mode: single

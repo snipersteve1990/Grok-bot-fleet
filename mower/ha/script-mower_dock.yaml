@@ -1,0 +1,44 @@
+alias: Mower · Return home and defer
+mode: single
+sequence:
+- condition: template
+  value_template: '{{ is_state(''input_boolean.mower_job_active'',''on'') }}'
+- if:
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.mower_in_zone_a'',''on'')
+      or states(''input_select.mower_active_area'') == ''Area 3'' }}'
+  then:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.mower_zone_a_return_pending
+  - action: switch.turn_on
+    target:
+      entity_id: switch.gate_1_open
+  - delay: 00:00:20
+  - action: switch.turn_off
+    target:
+      entity_id: switch.gate_1_hold
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_job_state
+  data:
+    option: Deferred
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.mower_not_before
+  data:
+    datetime: '{{ (today_at(''00:00'') + timedelta(days=1)).strftime(''%Y-%m-%d %H:%M:%S'')
+      }}'
+- action: input_text.set_value
+  target:
+    entity_id: input_text.mower_message
+  data:
+    value: Returning home. Keep this job for the next dry day.
+- if:
+  - condition: template
+    value_template: '{{ states(''lawn_mower.mower_1'') not in [''docked'',''returning'',''unavailable'',''unknown'']
+      }}'
+  then:
+  - action: lawn_mower.dock
+    target:
+      entity_id: lawn_mower.mower_1

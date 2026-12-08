@@ -1,0 +1,21 @@
+{
+  "camera": "pole_ptz",
+  "label": "car",
+  "detect_w": 1280,
+  "detect_h": 720,
+  "deadband": 0.15,
+  "gain": 1.0,
+  "max_step": 0.8,
+  "tilt_enabled": true,
+  "settle_s": 0.8,
+  "min_move_interval_s": 1.0,
+  "initial_settle_s": 3.0,
+  "lost_s": 5.0,
+  "ended_grace_s": 3.0,
+  "cap_s": 90.0,
+  "no_car_start_s": 15.0,
+  "max_event_age_s": 1.5,
+  "home_preset": 2,
+  "gate_preset": 1,
+  "dry_run": false
+}

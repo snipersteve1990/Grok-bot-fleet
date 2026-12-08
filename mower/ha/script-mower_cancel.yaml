@@ -1,0 +1,61 @@
+alias: Mower · Cancel job; keep area next
+mode: single
+sequence:
+- condition: template
+  value_template: '{{ is_state(''input_boolean.mower_job_active'',''on'') }}'
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_job_state
+  data:
+    option: Attention
+- action: input_text.set_value
+  target:
+    entity_id: input_text.mower_message
+  data:
+    value: Cancelling job; awaiting successful command.
+- action: mammotion.cancel_job
+  target:
+    entity_id: lawn_mower.mower_1
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_next_area
+  data:
+    option: '{{ states(''input_select.mower_active_area'') }}'
+- action: input_boolean.turn_off
+  target:
+    entity_id:
+    - input_boolean.mower_job_active
+    - input_boolean.mower_job_observed
+    - input_boolean.mower_progress_armed
+    - input_boolean.mower_completed_pending_dock
+    - input_boolean.mower_manual_override
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_job_state
+  data:
+    option: Idle
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.mower_not_before
+  data:
+    datetime: '{{ (today_at(''00:00'') + timedelta(days=1)).strftime(''%Y-%m-%d %H:%M:%S'')
+      }}'
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.mower_last_command
+  data:
+    datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+- action: input_text.set_value
+  target:
+    entity_id: input_text.mower_message
+  data:
+    value: Cancelled. Wait five minutes for the mower to settle; {{ states("input_select.mower_next_area")
+      }} stays next for a fresh mow.
+- if:
+  - condition: template
+    value_template: '{{ states(''lawn_mower.mower_1'') not in [''docked'',''returning'',''unavailable'',''unknown'']
+      }}'
+  then:
+  - action: lawn_mower.dock
+    target:
+      entity_id: lawn_mower.mower_1

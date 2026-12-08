@@ -1,0 +1,14 @@
+[Unit]
+Description=homelab-weekly read-only health evidence collector (report-only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/homelab-weekly.flock /usr/bin/python3 /usr/local/lib/homelab-weekly/collect.py --mode full
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=1G
+TimeoutStartSec=1h
+UMask=0077

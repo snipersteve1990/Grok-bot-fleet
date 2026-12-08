@@ -1,0 +1,12 @@
+alias: Mower · Confirm finished job
+mode: single
+sequence:
+- condition: template
+  value_template: '{{ is_state(''input_boolean.mower_job_active'',''on'') and is_state(''lawn_mower.mower_1'',''docked'')
+    }}'
+- action: input_boolean.turn_on
+  target:
+    entity_id:
+    - input_boolean.mower_job_observed
+    - input_boolean.mower_completed_pending_dock
+- action: script.mower_complete

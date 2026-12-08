@@ -1,0 +1,5 @@
+alias: Unlock Door 2
+sequence:
+- action: lock.unlock
+  target:
+    entity_id: lock.door_2

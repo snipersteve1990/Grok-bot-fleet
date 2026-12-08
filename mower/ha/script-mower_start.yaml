@@ -1,0 +1,290 @@
+alias: Mower · Start selected area
+description: Start the requested area. A manual press always starts that area; a stale
+  helper or a different job is cleared first. Automatic starts will not interrupt
+  a mower that is already mowing, returning or paused.
+mode: restart
+fields:
+  area:
+    name: Area
+    selector:
+      select:
+        options:
+        - Area 1
+        - Area 2
+        - Area 3
+        - Area 4
+        - Area 5
+sequence:
+- variables:
+    area: '{{ area | default(states(''input_select.mower_manual_area''), true) }}'
+    manual_override: '{{ context.user_id is not none }}'
+    manual_start_permitted: '{{ is_state(''binary_sensor.mower_rotation_valid'', ''on'')
+      and states(''sensor.mower_1_battery'') | float(0) >= states(''input_number.mower_min_battery'')
+      | float(80) and is_state(''sensor.mower_1_self_check'', ''normal'')
+      and is_state(''sensor.mower_1_mqtt_status'', ''reported_online'') }}'
+- alias: Block unsafe starts
+  if:
+  - condition: template
+    value_template: '{{ not is_state(''binary_sensor.mower_start_permitted'', ''on'')
+      and not (manual_override and manual_start_permitted) }}'
+  then:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: '{% if manual_override %}Start blocked: check battery, mower status and
+        connection.{% else %}Automatic start blocked: check weather, mowing hours,
+        battery, mower status and daily limit.{% endif %}'
+  - stop: Start conditions are not satisfied.
+- alias: Already mowing this area
+  if:
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.mower_job_active'', ''on'') and is_state(''input_select.mower_active_area'',
+      area) and is_state(''lawn_mower.mower_1'', ''mowing'') }}'
+  then:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: Already mowing {{ area }}.
+  - stop: Already mowing the requested area.
+- alias: Automatic start will not interrupt a live job
+  if:
+  - condition: state
+    entity_id: lawn_mower.mower_1
+    state:
+    - mowing
+    - returning
+    - paused
+  - condition: template
+    value_template: '{{ not manual_override }}'
+  then:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: 'Automatic start skipped: a job is already in progress.'
+  - stop: Automatic start will not interrupt a live job.
+- alias: Clear a stale flag or stop a different job
+  if:
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.mower_job_active'', ''on'') or states(''lawn_mower.mower_1'')
+      in [''mowing'', ''returning'', ''paused''] }}'
+  then:
+  - if:
+    - condition: state
+      entity_id: lawn_mower.mower_1
+      state:
+      - mowing
+      - returning
+      - paused
+    then:
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.mower_message
+      data:
+        value: Stopping the previous job so {{ area }} can start.
+    - action: mammotion.cancel_job
+      continue_on_error: true
+      target:
+        entity_id: lawn_mower.mower_1
+    - wait_template: '{{ states(''lawn_mower.mower_1'') in [''docked'', ''idle'',
+        ''paused''] }}'
+      timeout: 00:03:00
+      continue_on_timeout: true
+    - if:
+      - condition: template
+        value_template: '{{ not wait.completed }}'
+      then:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.mower_job_state
+        data:
+          option: Attention
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.mower_message
+        data:
+          value: Could not stop the previous job. Check the mower, then press the
+            area again.
+      - stop: Previous job could not be cancelled.
+  - action: input_boolean.turn_off
+    target:
+      entity_id:
+      - input_boolean.mower_job_active
+      - input_boolean.mower_job_observed
+      - input_boolean.mower_progress_armed
+      - input_boolean.mower_completed_pending_dock
+- alias: Require a known area
+  if:
+  - condition: template
+    value_template: '{{ area not in [''Area 1'', ''Area 2'', ''Area 3'', ''Area 4'',
+      ''Area 5''] }}'
+  then:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: Choose Area 1, Area 2, Area 3, Area 4 or Area 5.
+  - stop: Unknown area.
+- if:
+  - condition: template
+    value_template: '{{ manual_override }}'
+  then:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.mower_manual_override
+  else:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.mower_manual_override
+- variables:
+    zones: '{{ {''Area 1'': [''switch.mower_1_area_1''], ''Area 2'': [''switch.mower_1_area_2''],
+      ''Area 3'': [''switch.mower_1_area_3a'', ''switch.mower_1_area_3b''],
+      ''Area 4'': [''switch.mower_1_area_4''], ''Area 5'': [''switch.mower_1_area_5a'',
+      ''switch.mower_1_area_5b'', ''switch.mower_1_area_5c'']}[area]
+      }}'
+    slug: '{{ area | lower | replace('' '', ''_'') }}'
+    all_zones:
+    - switch.mower_1_area_1
+    - switch.mower_1_area_2
+    - switch.mower_1_area_3a
+    - switch.mower_1_area_3b
+    - switch.mower_1_area_4
+    - switch.mower_1_area_5a
+    - switch.mower_1_area_5b
+    - switch.mower_1_area_5c
+- if:
+  - condition: template
+    value_template: '{{ expand(zones) | list | length != zones | length or expand(zones)
+      | rejectattr(''state'', ''in'', [''unknown'', ''unavailable'']) | list | length
+      != zones | length }}'
+  then:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: The {{ area }} area switches are unavailable. Check the mower connection.
+  - stop: Area switches unavailable.
+- action: switch.turn_on
+  target:
+    entity_id: '{{ zones }}'
+- action: switch.turn_off
+  target:
+    entity_id: '{{ all_zones | reject(''in'', zones) | list }}'
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_active_area
+  data:
+    option: '{{ area }}'
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_next_area
+  data:
+    option: '{{ area }}'
+- action: input_boolean.turn_off
+  target:
+    entity_id:
+    - input_boolean.mower_job_observed
+    - input_boolean.mower_progress_armed
+    - input_boolean.mower_completed_pending_dock
+- action: input_boolean.turn_on
+  target:
+    entity_id: input_boolean.mower_job_active
+- action: input_select.select_option
+  target:
+    entity_id: input_select.mower_job_state
+  data:
+    option: Starting
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.mower_job_started
+  data:
+    datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+- action: input_datetime.set_datetime
+  target:
+    entity_id: input_datetime.mower_last_command
+  data:
+    datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+- if:
+  - condition: template
+    value_template: '{{ area in [''Area 4'', ''Area 5''] }}'
+  then:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.mower_in_zone_b
+  else:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.mower_in_zone_b
+- if:
+  - condition: template
+    value_template: '{{ area == ''Area 3'' }}'
+  then:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.mower_in_zone_a
+  else:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.mower_in_zone_a
+- action: input_text.set_value
+  target:
+    entity_id: input_text.mower_message
+  data:
+    value: Starting {{ area }}; waiting for mower acknowledgement.
+- alias: 'Obstacle avoidance: Off for Area 4/5 (turned on only while mowing), Standard
+    elsewhere'
+  action: select.select_option
+  target:
+    entity_id: select.mower_1_obstacle_detection
+  data:
+    option: '{{ ''off'' if area in [''Area 4'', ''Area 5''] else ''standard''
+      }}'
+  continue_on_error: true
+- action: mammotion.start_mow
+  continue_on_error: true
+  target:
+    entity_id: lawn_mower.mower_1
+  data:
+    areas: '{{ zones }}'
+    is_mow: true
+    start_progress: 0
+    mowing_laps: 4
+    border_mode: 0
+    blade_height: '{{ states(''input_number.mower_'' ~ slug ~ ''_height'') | int(25)
+      }}'
+    speed: '{{ 0.8 if area == ''Area 3'' else states(''input_number.mower_'' ~ slug
+      ~ ''_speed'') | float(0.4) }}'
+    ultra_wave: '{{ ''0'' if area in [''Area 4'', ''Area 5''] else ''10'' }}'
+- alias: 'Area 3 only: open gate 1, then hold-open off after 5 s'
+  if:
+  - condition: template
+    value_template: '{{ area == ''Area 3'' }}'
+  then:
+  - action: switch.turn_on
+    target:
+      entity_id: switch.gate_1_open
+  - delay:
+      seconds: 5
+  - action: switch.turn_off
+    target:
+      entity_id: switch.gate_1_hold
+- wait_template: '{{ is_state(''lawn_mower.mower_1'', ''mowing'') }}'
+  timeout: 00:03:00
+  continue_on_timeout: true
+- if:
+  - condition: template
+    value_template: '{{ not wait.completed }}'
+  then:
+  - action: input_select.select_option
+    target:
+      entity_id: input_select.mower_job_state
+    data:
+      option: Attention
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.mower_message
+    data:
+      value: Start was not confirmed. Check the mower before retrying; no automatic
+        duplicate start.

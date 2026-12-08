@@ -1,0 +1,14 @@
+alias: Thermal Camera Wipe
+description: Runs the thermal PTZ camera wiper for ~8 seconds, then turns it off.
+icon: mdi:wiper
+mode: single
+sequence:
+- action: switch.turn_on
+  target:
+    entity_id: switch.thermal_ptz_wiper
+  continue_on_error: true
+- delay:
+    seconds: 8
+- action: switch.turn_off
+  target:
+    entity_id: switch.thermal_ptz_wiper

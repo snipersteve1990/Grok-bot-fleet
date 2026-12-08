@@ -1,0 +1,16 @@
+alias: Area 1 light off
+description: When Door 1 closes, turn the Area 1 light off.
+triggers:
+- trigger: state
+  entity_id:
+  - binary_sensor.door_1
+  from:
+  - 'on'
+  to:
+  - 'off'
+conditions: []
+actions:
+- action: light.turn_off
+  target:
+    entity_id: light.area_1
+mode: single

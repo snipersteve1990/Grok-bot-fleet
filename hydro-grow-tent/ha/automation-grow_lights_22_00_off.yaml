@@ -1,0 +1,131 @@
+id: grow_lights_22_00_off
+alias: Grow lights 22:00 off
+description: Turns off top light and rear light bar at 22:00. Each light is commanded
+  independently (parallel). After each command wait 1 min and verify state; retry
+  up to 2 more times (~1 min apart) if not off or unavailable; if still wrong, notify
+  the phone. continue_on_error so one light cannot abort the other.
+triggers:
+- trigger: time
+  at: '22:00:00'
+  weekday:
+  - mon
+  - tue
+  - wed
+  - thu
+  - fri
+  - sat
+  - sun
+conditions: []
+actions:
+- parallel:
+  - sequence:
+    - alias: Top light attempt 1
+      action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.grow_light_1
+      data: {}
+    - delay:
+        minutes: 1
+    - alias: Top light retry if not off
+      if:
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: switch.grow_light_1
+          state: 'off'
+      then:
+      - action: switch.turn_off
+        continue_on_error: true
+        target:
+          entity_id: switch.grow_light_1
+        data: {}
+      - delay:
+          minutes: 1
+      - if:
+        - condition: not
+          conditions:
+          - condition: state
+            entity_id: switch.grow_light_1
+            state: 'off'
+        then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id: switch.grow_light_1
+          data: {}
+        - delay:
+            minutes: 1
+        - if:
+          - condition: not
+            conditions:
+            - condition: state
+              entity_id: switch.grow_light_1
+              state: 'off'
+          then:
+          - action: notify.mobile_app_<PHONE>
+            continue_on_error: true
+            data:
+              title: Grow tent light failed
+              message: 'Top light failed to turn OFF after 3 attempts (current: {{
+                states(''switch.grow_light_1'') }}).'
+              data:
+                priority: high
+                ttl: 0
+                channel: Grow tent
+  - sequence:
+    - alias: Rear light attempt 1
+      action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.grow_light_2
+      data: {}
+    - delay:
+        minutes: 1
+    - alias: Rear light retry if not off
+      if:
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: switch.grow_light_2
+          state: 'off'
+      then:
+      - action: switch.turn_off
+        continue_on_error: true
+        target:
+          entity_id: switch.grow_light_2
+        data: {}
+      - delay:
+          minutes: 1
+      - if:
+        - condition: not
+          conditions:
+          - condition: state
+            entity_id: switch.grow_light_2
+            state: 'off'
+        then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id: switch.grow_light_2
+          data: {}
+        - delay:
+            minutes: 1
+        - if:
+          - condition: not
+            conditions:
+            - condition: state
+              entity_id: switch.grow_light_2
+              state: 'off'
+          then:
+          - action: notify.mobile_app_<PHONE>
+            continue_on_error: true
+            data:
+              title: Grow tent light failed
+              message: 'Rear light bar failed to turn OFF after 3 attempts (current:
+                {{ states(''switch.grow_light_2'') }}).'
+              data:
+                priority: high
+                ttl: 0
+                channel: Grow tent
+mode: single

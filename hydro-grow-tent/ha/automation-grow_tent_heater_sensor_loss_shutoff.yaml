@@ -1,0 +1,36 @@
+id: grow_tent_heater_sensor_loss_shutoff
+alias: Grow Tent - Heater sensor-loss shutoff
+description: 'Fail safe: if the ESP temperature is not numeric, force the heater relay
+  off but keep the thermostat in Heat mode so normal hysteresis resumes automatically
+  when the sensor recovers.'
+triggers:
+- trigger: template
+  value_template: '{{ not is_number(states(''sensor.grow_tent_temperature_raw''))
+    }}'
+- trigger: homeassistant
+  event: start
+- trigger: time_pattern
+  minutes: /1
+- trigger: state
+  entity_id: climate.grow_tent_heater
+  to: heat
+- trigger: state
+  entity_id: switch.grow_tent_heater_relay
+  to: 'on'
+conditions:
+- condition: template
+  value_template: '{{ not is_number(states(''sensor.grow_tent_temperature_raw''))
+    }}'
+- condition: or
+  conditions:
+  - condition: state
+    entity_id: climate.grow_tent_heater
+    state: heat
+  - condition: state
+    entity_id: switch.grow_tent_heater_relay
+    state: 'on'
+actions:
+- action: switch.turn_off
+  target:
+    entity_id: switch.grow_tent_heater_relay
+mode: restart

@@ -1,0 +1,62 @@
+id: pole_ptz_tracker_mqtt_bridge
+alias: Pole PTZ tracker · MQTT bridge
+description: Mirrors the pole PTZ tracker helpers to MQTT for the pole-ptz-tracker
+  service on <TRACKER_HOST> (<HOST_1>) and clears tracking-active when the tracker reports
+  done. No gate or mower actions.
+triggers:
+- trigger: state
+  entity_id:
+  - input_boolean.pole_ptz_tracker_enabled
+  - input_boolean.pole_ptz_mower_owns
+  id: flags
+- trigger: state
+  entity_id: input_boolean.pole_ptz_tracking_active
+  id: active
+- trigger: mqtt
+  topic: pole_ptz_tracker/hello
+  id: flags
+- trigger: homeassistant
+  event: start
+  id: flags
+- trigger: mqtt
+  topic: pole_ptz_tracker/done
+  id: done
+conditions: []
+actions:
+- choose:
+  - conditions:
+    - condition: trigger
+      id: done
+    sequence:
+    - action: logbook.log
+      data:
+        name: Pole PTZ tracker
+        message: 'Tracker finished: {{ trigger.payload }}'
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.pole_ptz_tracking_active
+  - conditions:
+    - condition: trigger
+      id: active
+    sequence:
+    - action: mqtt.publish
+      data:
+        topic: pole_ptz_tracker/active
+        payload: '{{ ''ON'' if is_state(''input_boolean.pole_ptz_tracking_active'',
+          ''on'') else ''OFF'' }}'
+        retain: false
+  default:
+  - action: mqtt.publish
+    data:
+      topic: pole_ptz_tracker/enabled
+      payload: '{{ ''ON'' if is_state(''input_boolean.pole_ptz_tracker_enabled'',
+        ''on'') else ''OFF'' }}'
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: pole_ptz_tracker/mower_owns
+      payload: '{{ ''ON'' if is_state(''input_boolean.pole_ptz_mower_owns'', ''on'')
+        else ''OFF'' }}'
+      retain: true
+mode: queued
+max: 20

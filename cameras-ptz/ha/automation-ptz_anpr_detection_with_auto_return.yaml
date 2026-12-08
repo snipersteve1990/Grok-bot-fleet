@@ -1,0 +1,83 @@
+id: anpr_ptz_preset1
+alias: PTZ ANPR Detection with Auto Return
+description: 'Move PTZ to preset 1 when vehicle detected. If the pole PTZ tracker
+  is enabled, the mower does not own the camera and the gate switch is on, hand off
+  to the tracker (<TRACKER_HOST> pole-ptz-tracker) which follows the car and returns the camera
+  itself; otherwise original behaviour: return to preset 2 (house view) after 60 seconds.'
+triggers:
+- trigger: event
+  event_type: anpr_plate_detected
+conditions: []
+actions:
+- action: rest_command.ptz_goto_preset_1
+  data: {}
+- action: logbook.log
+  data:
+    name: ANPR PTZ Control
+    message: 'PTZ moved to preset 1 - Vehicle detected: {{ trigger.event.data.plate_number
+      | default(''Unknown'') }}'
+- choose:
+  - alias: Hand off to tracker
+    conditions:
+    - condition: state
+      entity_id: input_boolean.pole_ptz_tracker_enabled
+      state: 'on'
+    - condition: state
+      entity_id: input_boolean.pole_ptz_mower_owns
+      state: 'off'
+    - condition: state
+      entity_id: switch.gate_1_hold
+      state: 'on'
+    sequence:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.pole_ptz_tracking_active
+    - wait_for_trigger:
+      - trigger: state
+        entity_id: input_boolean.pole_ptz_tracking_active
+        to: 'off'
+      timeout:
+        seconds: 120
+      continue_on_timeout: true
+    - if:
+      - condition: state
+        entity_id: input_boolean.pole_ptz_tracking_active
+        state: 'on'
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.pole_ptz_tracking_active
+      - if:
+        - condition: state
+          entity_id: input_boolean.pole_ptz_mower_owns
+          state: 'off'
+        - condition: state
+          entity_id: switch.gate_1_hold
+          state: 'on'
+        then:
+        - action: rest_command.ptz_goto_preset_2
+          data: {}
+      - action: logbook.log
+        data:
+          name: ANPR PTZ Control
+          message: Tracker did not report back within 120 s - fallback return to preset
+            2 (unless mower owns camera)
+      else:
+      - action: logbook.log
+        data:
+          name: ANPR PTZ Control
+          message: Tracker session finished - camera handed back by tracker
+  default:
+  - delay:
+      seconds: 60
+  - condition: state
+    entity_id: switch.gate_1_hold
+    state: 'on'
+    for: 00:01:00
+  - action: rest_command.ptz_goto_preset_2
+    data: {}
+  - action: logbook.log
+    data:
+      name: ANPR PTZ Control
+      message: PTZ returned to preset 2 (house view)
+mode: single

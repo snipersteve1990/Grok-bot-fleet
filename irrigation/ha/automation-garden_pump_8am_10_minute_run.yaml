@@ -1,0 +1,17 @@
+id: garden_pump_8am_10_minute_run
+alias: Garden pump · 8am 10-minute run
+description: Daily 08:00 turn on Water Irrigation pump, off after 10 min. Water Pump
+  Watchdog (15 min) stays as backstop.
+triggers:
+- trigger: time
+  at: 08:00:00
+actions:
+- action: switch.turn_on
+  target:
+    entity_id: switch.garden_pump
+- delay:
+    minutes: 10
+- action: switch.turn_off
+  target:
+    entity_id: switch.garden_pump
+mode: single

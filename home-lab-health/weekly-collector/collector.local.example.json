@@ -1,0 +1,10 @@
+{
+  "_note": "Made-up example values only. Copy to collector.local.json (gitignored) and use your own hosts.",
+  "ping": ["host-a.example.invalid", "host-b.example.invalid"],
+  "tcp": [["host-a.example.invalid", 443], ["host-b.example.invalid", 22]],
+  "tls": [["host-a.example.invalid", 443]],
+  "backup_dirs": [
+    {"path": "/srv/example-backups", "pattern": "*.tar", "max_age_h": 36}
+  ],
+  "ssh_nodes": ["host-b.example.invalid"]
+}

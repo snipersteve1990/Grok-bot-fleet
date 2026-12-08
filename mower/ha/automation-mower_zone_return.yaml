@@ -1,0 +1,44 @@
+id: mower_returning_to_zone_exit
+alias: Mower returning to zone exit
+description: ''
+triggers:
+- trigger: state
+  entity_id:
+  - lawn_mower.mower_1
+  to:
+  - returning
+conditions:
+- condition: or
+  conditions:
+  - condition: zone
+    entity_id: device_tracker.mower_1
+    zone: zone.mower_zone_exit_1
+  - condition: zone
+    entity_id: device_tracker.mower_1
+    zone: zone.mower_zone_exit_2
+- condition: state
+  entity_id: lawn_mower.mower_1
+  state:
+  - returning
+actions:
+- action: input_boolean.turn_on
+  target:
+    entity_id: input_boolean.gate_2_open
+  data: {}
+- wait_for_trigger:
+  - trigger: zone
+    entity_id: device_tracker.mower_1
+    zone: zone.mower_zone_entry
+    event: leave
+  - trigger: zone
+    entity_id: device_tracker.mower_1
+    zone: zone.mower_zone_entry
+    event: enter
+  timeout:
+    minutes: 3
+  continue_on_timeout: true
+- action: input_boolean.turn_off
+  target:
+    entity_id: input_boolean.gate_2_open
+  data: {}
+mode: single
